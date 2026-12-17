@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="LIMBO: Technology belongs to the people. Open source, privacy-respecting, community-built. Your technology. Your freedom. Your world.">
+  <meta property="og:title" content="LIMBO — Technology belongs to the people">
+  <meta property="og:description" content="Open source. Open possibilities. Built for the people, open to everyone.">
+  <meta property="og:type" content="website">
+  <title>LIMBO — Technology belongs to the people</title>
+  <style>
+    :root {
+      --bg: #050505;
+      --text: #f4f4f4;
+      --muted: #9a9a9a;
+      --accent: #a78bfa;
+      --surface: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.1);
+      --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body.light {
+      --bg: #f4f4f4;
+      --text: #0f0f0f;
+      --muted: #525252;
+      --surface: rgba(0, 0, 0, 0.045);
+      --border: rgba(0, 0, 0, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.78;
+      transition: background .35s ease, color .35s ease;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Background Canvas & Scanlines */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.65;
+    }
+
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(255, 255, 255, 0.015) 3px,
+        rgba(255, 255, 255, 0.015) 4px
+      );
+    }
+    body.light .scanlines {
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0, 0, 0, 0.02) 3px,
+        rgba(0, 0, 0, 0.02) 4px
+      );
+    }
+
+    /* Top Scroll Progress Bar */
+    #scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      z-index: 50;
+      transition: width 0.08s linear;
+    }
+
+    /* Boot Overlay */
+    #boot {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #030303;
+      color: #f4f4f4;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      font-family: var(--mono);
+      transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.6s ease;
+    }
+    #boot.done {
+      opacity: 0;
+      transform: scale(1.04);
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .boot-box {
+      width: min(460px, 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 24px;
+      background: rgba(10, 10, 10, 0.9);
+    }
+    .boot-line {
+      font-size: 12px;
+      color: #a0a0a0;
+      margin: 4px 0;
+      letter-spacing: 0.5px;
+    }
+    .boot-line span { color: var(--accent); }
+    .boot-bar-wrap {
+      margin-top: 16px;
+      height: 3px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .boot-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      transition: width 0.08s linear;
+    }
+    .boot-hint {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #666;
+      text-align: right;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* Controls */
+    .controls {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 40;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(8, 8, 8, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    body.light .controls {
+      background: rgba(244, 244, 244, 0.78);
+    }
+    button, select {
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 12px;
+      cursor: pointer;
+      font-size: 12px;
+      font-family: var(--mono);
+      transition: border-color .2s, background .2s, transform .15s;
+    }
+    button:hover, select:hover {
+      border-color: var(--accent);
+    }
+    button:active {
+      transform: scale(0.95);
+    }
+    button:focus-visible, select:focus-visible, .hub-link:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button.active-fx {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Status Pill Left */
+    .sys-badge {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 40;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: rgba(8, 8, 8, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    body.light .sys-badge {
+      background: rgba(244, 244, 244, 0.72);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse 1.8s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+
+    /* Main Content */
+    main {
+      position: relative;
+      z-index: 2;
+      width: min(780px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 150px 0 90px;
+    }
+
+    .hero {
+      margin-bottom: 110px;
+      position: relative;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 24px;
+      height: 1px;
+      background: var(--accent);
+      display: inline-block;
+    }
+    .slogan {
+      color: var(--accent);
+      font-size: clamp(22px, 5vw, 34px);
+      line-height: 1.32;
+      font-weight: 800;
+      margin: 20px 0 26px;
+      letter-spacing: -0.5px;
+    }
+    h1 {
+      font-size: clamp(38px, 8.5vw, 72px);
+      line-height: 1.06;
+      letter-spacing: -2.5px;
+      margin: 18px 0 24px;
+      font-weight: 800;
+    }
+    .hero p {
+      font-size: 18px;
+      color: var(--muted);
+      margin: 0 0 18px;
+      max-width: 660px;
+    }
+    .hero p.key {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* Animated Sections */
+    section.manifest-card {
+      position: relative;
+      margin: 0 0 56px;
+      padding: 34px 32px;
+      border: 1px solid var(--border);
+      background: rgba(15, 15, 15, 0.42);
+      border-radius: 16px;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(34px) scale(0.985);
+      transition:
+        opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.3s ease;
+    }
+    body.light section.manifest-card {
+      background: rgba(255, 255, 255, 0.55);
+    }
+    section.manifest-card::before {
+      content: attr(data-index);
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: var(--accent);
+      opacity: 0.65;
+    }
+    section.manifest-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 3px;
+      height: 0%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      transition: height 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.15s;
+    }
+    section.manifest-card.in-view {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    section.manifest-card.in-view::after {
+      height: 100%;
+    }
+    section.manifest-card:hover {
+      border-color: var(--accent);
+    }
+
+    h2 {
+      font-size: clamp(22px, 4vw, 28px);
+      line-height: 1.25;
+      margin: 0 0 18px;
+      letter-spacing: -0.6px;
+      padding-right: 48px;
+    }
+    section p {
+      color: var(--muted);
+      font-size: 16px;
+      margin: 0 0 16px;
+    }
+    section p:last-child { margin-bottom: 0; }
+    section p.key {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* Closing CTA */
+    .closing {
+      border-top: 1px solid var(--border);
+      padding-top: 64px;
+      margin-top: 90px;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .closing.in-view {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .closing .tagline {
+      color: var(--text);
+      font-weight: 700;
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin: 0 0 14px;
+    }
+    .closing h2 {
+      color: var(--accent);
+      font-size: clamp(28px, 6vw, 44px);
+      padding-right: 0;
+      margin-bottom: 26px;
+    }
+    .hub-link {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 28px;
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      color: var(--text);
+      text-decoration: none;
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      overflow: hidden;
+      transition: color .25s ease, background .25s ease, transform .2s ease, box-shadow .25s ease;
+    }
+    .hub-link:hover {
+      background: var(--accent);
+      color: #050505;
+      transform: translateY(-2px);
+      box-shadow: 0 0 24px var(--accent);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-top: 72px;
+    }
+
+    /* Mobile tweaks */
+    @media (max-width: 600px) {
+      main { padding-top: 120px; width: calc(100% - 28px); }
+      section.manifest-card { padding: 24px 20px; margin-bottom: 38px; }
+      .sys-badge { display: none; }
+      .controls { top: 10px; right: 10px; left: 10px; justify-content: flex-end; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      #boot, .scanlines, #fx-canvas { display: none !important; }
+      section.manifest-card, .closing {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Scroll Progress -->
+  <div id="scroll-progress"></div>
+
+  <!-- Background FX -->
+  <canvas id="fx-canvas"></canvas>
+  <div class="scanlines"></div>
+
+  <!-- Fast Boot Sequence -->
+  <div id="boot" role="dialog" aria-label="Loading LIMBO Manifesto">
+    <div class="boot-box">
+      <div class="boot-line">[ <span>OK</span> ] Initializing LIMBO Manifesto Core...</div>
+      <div class="boot-line">[ <span>OK</span> ] Mounting Open-Source Principles</div>
+      <div class="boot-line">[ <span>OK</span> ] Bypassing Corporate Telemetry</div>
+      <div class="boot-line">[ <span>OK</span> ] Ready for Operator</div>
+      <div class="boot-bar-wrap"><div class="boot-bar" id="boot-bar"></div></div>
+      <div class="boot-hint">Tap anywhere to skip</div>
+    </div>
+  </div>
+
+  <!-- Top Left Status -->
+  <div class="sys-badge">
+    <span class="dot"></span>
+    <span>LIMBO // MANIFESTO v2</span>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button id="sound-toggle" type="button" aria-label="Toggle UI sound">SFX: OFF</button>
+    <select id="accent" aria-label="Accent color">
+      <option value="#a78bfa">Purple</option>
+      <option value="#00f3ff">Cyan</option>
+      <option value="#60a5fa">Blue</option>
+      <option value="#34d399">Green</option>
+      <option value="#f472b6">Pink</option>
+      <option value="#fbbf24">Yellow</option>
+      <option value="#fb7185">Red</option>
+      <option value="#ffffff">White</option>
+    </select>
+    <button id="theme" type="button" aria-label="Toggle light and dark mode">☼ / ☾</button>
+  </div>
+
+  <main>
+    <div class="hero">
+      <div class="eyebrow">The LIMBO Manifesto</div>
+      <div class="slogan" id="slogan-text">
+        Your technology.<br>
+        Your freedom.<br>
+        Your world.
+      </div>
+      <h1 id="hero-title" data-text="Technology belongs to the people.">Technology belongs to the people.</h1>
+      <p class="key">Technology was created to empower humanity. Not to control it.</p>
+      <p>
+        We believe that technology should belong to the people who use it.
+        Not to corporations, not to algorithms, and not to systems that demand
+        personal information in exchange for basic functionality.
+      </p>
+      <p>
+        Technology should serve its users. It should respect their privacy,
+        their freedom, and their right to make their own decisions.
+      </p>
+      <p class="key">That is what LIMBO stands for.</p>
+    </div>
+
+    <section class="manifest-card" data-index="01 //">
+      <h2>Our Philosophy</h2>
+      <p>
+        We believe that everyone deserves a digital environment where they can
+        feel free, independent, and in control.
+      </p>
+      <p class="key">
+        No unnecessary accounts.<br>
+        No forced subscriptions.<br>
+        No mandatory registration.<br>
+        No unnecessary tracking.<br>
+        No hidden restrictions designed to take control away from the user.
+      </p>
+      <p>
+        Your device belongs to you. Your data belongs to you.
+        Your experience should belong to you.
+      </p>
+      <p>
+        We don’t believe that users should have to adapt to technology.
+        We believe technology should adapt to its users.
+      </p>
+    </section>
+
+    <section class="manifest-card" data-index="02 //">
+      <h2>Open Source. Open Possibilities.</h2>
+      <p>LIMBO is built on openness.</p>
+      <p>
+        Our projects are designed to be accessible, modifiable, and extendable.
+        We believe that source code should not be hidden behind closed doors
+        when openness can give people the freedom to learn, improve, and create.
+      </p>
+      <p>
+        Anyone should be able to explore our work, modify it, build upon it,
+        and create something entirely new.
+      </p>
+      <p>
+        You can create your own version. You can change the interface.
+        You can add features, remove features, or take an entirely different direction.
+      </p>
+      <p>LIMBO is not meant to be a locked ecosystem.</p>
+      <p class="key">It is a foundation for possibilities.</p>
+    </section>
+
+    <section class="manifest-card" data-index="03 //">
+      <h2>Built Together, Not Dictated.</h2>
+      <p>A project should never stop listening to the people who use it.</p>
+      <p>
+        Every suggestion deserves consideration. Every idea has the potential
+        to make something better.
+      </p>
+      <p>If someone wants more customization, we want to make it possible.</p>
+      <p>If someone discovers a problem, we want to address it.</p>
+      <p>
+        If someone has an idea that could improve the experience for thousands
+        of people, we want to hear it.
+      </p>
+      <p>
+        We don’t want to build technology behind closed doors and tell people
+        what they should want.
+      </p>
+      <p class="key">We want to build something together with the community.</p>
+      <p>LIMBO should grow through collaboration, creativity, and shared knowledge.</p>
+    </section>
+
+    <section class="manifest-card" data-index="04 //">
+      <h2>Freedom Without Compromise.</h2>
+      <p>We believe in a future where people have control over their own devices.</p>
+      <p>
+        A future where customization is not a premium feature.<br>
+        Where privacy is not something you have to pay extra for.<br>
+        Where software does not dictate how you should work.<br>
+        Where hardware can be explored, modified, and extended.<br>
+        Where developers can experiment without unnecessary restrictions.
+      </p>
+      <p class="key">And where technology remains a tool in human hands.</p>
+    </section>
+
+    <section class="manifest-card" data-index="05 //">
+      <h2>More Than an Operating System.</h2>
+      <p>LIMBO is not just an operating system.</p>
+      <p>
+        It is an ecosystem of ideas, experiments, software, hardware,
+        and possibilities.
+      </p>
+      <p>
+        From Linux-based systems and Android environments to custom interfaces,
+        window managers, hardware concepts, and entirely new ways of interacting
+        with technology.
+      </p>
+      <p>
+        We want to explore what is possible when people are given the freedom
+        to create.
+      </p>
+      <p class="key">There is no reason to limit innovation to what already exists.</p>
+    </section>
+
+    <section class="manifest-card" data-index="06 //">
+      <h2>Our Promise</h2>
+      <p>
+        We cannot promise perfection. We cannot promise that every idea will be
+        implemented or that every problem will disappear overnight.
+      </p>
+      <p>
+        But we can promise to keep building, keep improving, keep listening,
+        and keep our projects as open as possible.
+      </p>
+      <p>LIMBO is not about controlling technology.</p>
+      <p class="key">It is about giving people the ability to control their technology.</p>
+      <p>
+        No unnecessary boundaries. No forced dependencies. No closed doors.
+      </p>
+      <p>Just technology, freedom, and the people behind it.</p>
+    </section>
+
+    <div class="closing">
+      <p class="tagline">Your technology. Your freedom. Your world.</p>
+      <h2>Built for the people.<br>Open to everyone.</h2>
+      <a class="hub-link"
+         id="hub-cta"
+         href="https://limbohup.netlify.app/"
+         target="_blank"
+         rel="noopener noreferrer">
+        Explore the LIMBO HUB <span>→</span>
+      </a>
+    </div>
+
+    <footer>LIMBO — Technology belongs to the people.</footer>
+  </main>
+
+  <script>
+    (function () {
+      const themeButton = document.getElementById("theme");
+      const accentSelect = document.getElementById("accent");
+      const soundBtn = document.getElementById("sound-toggle");
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      const bootEl = document.getElementById("boot");
+      const bootBar = document.getElementById("boot-bar");
+      const heroTitle = document.getElementById("hero-title");
+      const progressBar = document.getElementById("scroll-progress");
+
+      let sfxEnabled = false;
+      let audioCtx = null;
+
+      function store(key, value) {
+        try { localStorage.setItem(key, value); } catch (e) {}
+      }
+      function load(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+      }
+
+      function playTone(freq, dur, type = "sine", vol = 0.04) {
+        if (!sfxEnabled) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.35, audioCtx.currentTime + dur);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
+      }
+
+      soundBtn.addEventListener("click", () => {
+        sfxEnabled = !sfxEnabled;
+        soundBtn.textContent = sfxEnabled ? "SFX: ON" : "SFX: OFF";
+        soundBtn.classList.toggle("active-fx", sfxEnabled);
+        if (sfxEnabled) playTone(520, 0.09, "triangle", 0.06);
+      });
+
+      function applyTheme(light) {
+        document.body.classList.toggle("light", light);
+        if (themeMeta) themeMeta.setAttribute("content", light ? "#f4f4f4" : "#050505");
+      }
+      function applyAccent(color) {
+        document.documentElement.style.setProperty("--accent", color);
+      }
+
+      applyTheme(load("limbo-theme") === "light");
+      const savedAccent = load("limbo-accent");
+      if (savedAccent) {
+        applyAccent(savedAccent);
+        accentSelect.value = savedAccent;
+      }
+
+      themeButton.addEventListener("click", () => {
+        const light = !document.body.classList.contains("light");
+        applyTheme(light);
+        store("limbo-theme", light ? "light" : "dark");
+        playTone(light ? 640 : 320, 0.07, "sine", 0.04);
+      });
+
+      accentSelect.addEventListener("change", () => {
+        applyAccent(accentSelect.value);
+        store("limbo-accent", accentSelect.value);
+        playTone(480, 0.07, "triangle", 0.04);
+      });
+
+      // Scramble Decode Effect for Hero Headline
+      function scrambleText(el) {
+        const target = el.getAttribute("data-text") || el.textContent;
+        const chars = "!<>-_\\/[]{}—=+*^?#________";
+        let frame = 0;
+        const total = 26;
+        const timer = setInterval(() => {
+          frame++;
+          const out = target
+            .split("")
+            .map((ch, i) => {
+              if (ch === " ") return " ";
+              if (i < (frame / total) * target.length) return ch;
+              return chars[Math.floor(Math.random() * chars.length)];
+            })
+            .join("");
+          el.textContent = out;
+          if (frame >= total) {
+            el.textContent = target;
+            clearInterval(timer);
+          }
+        }, 32);
+      }
+
+      // Boot Sequence
+      let bootDone = false;
+      function finishBoot() {
+        if (bootDone) return;
+        bootDone = true;
+        bootBar.style.width = "100%";
+        bootEl.classList.add("done");
+        scrambleText(heroTitle);
+      }
+
+      let pct = 0;
+      const bootTimer = setInterval(() => {
+        pct += 14 + Math.random() * 18;
+        if (pct >= 100) {
+          clearInterval(bootTimer);
+          setTimeout(finishBoot, 160);
+        } else {
+          bootBar.style.width = pct + "%";
+        }
+      }, 95);
+
+      bootEl.addEventListener("click", () => {
+        clearInterval(bootTimer);
+        finishBoot();
+      });
+
+      // Scroll Progress Bar
+      window.addEventListener("scroll", () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const p = max > 0 ? (window.scrollY / max) * 100 : 0;
+        progressBar.style.width = p.toFixed(1) + "%";
+      }, { passive: true });
+
+      // Reveal on Scroll (IntersectionObserver)
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("in-view");
+            playTone(300 + Math.random() * 180, 0.05, "sine", 0.02);
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.14 });
+
+      document.querySelectorAll("section.manifest-card, .closing").forEach((el) => {
+        observer.observe(el);
+      });
+
+      // Lightweight Canvas Particle & Node Network
+      const canvas = document.getElementById("fx-canvas");
+      const ctx = canvas.getContext("2d");
+      let w = 0, h = 0;
+      let pointer = { x: -1000, y: -1000 };
+      const count = window.innerWidth < 600 ? 28 : 48;
+      const particles = [];
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: (Math.random() - 0.5) * 0.45,
+          r: Math.random() * 1.6 + 0.8
+        });
+      }
+
+      window.addEventListener("mousemove", (e) => {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+      }, { passive: true });
+
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#a78bfa";
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0 || p.x > w) p.vx *= -1;
+          if (p.y < 0 || p.y > h) p.vy *= -1;
+
+          ctx.fillStyle = accent;
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let j = i + 1; j < particles.length; j++) {
+            const p2 = particles[j];
+            const dx = p.x - p2.x;
+            const dy = p.y - p2.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 115) {
+              ctx.strokeStyle = accent;
+              ctx.globalAlpha = (1 - dist / 115) * 0.16;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.stroke();
+            }
+          }
+
+          const pd = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+          if (pd < 140) {
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = (1 - pd / 140) * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(pointer.x, pointer.y);
+            ctx.stroke();
+          }
+        }
+        requestAnimationFrame(draw);
+      }
+
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        draw();
+      }
+    })();
+  </script>
+</body>
+</html>
